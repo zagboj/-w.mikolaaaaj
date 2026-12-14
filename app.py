@@ -217,4 +217,50 @@ def build_santa_card(hat_hex, show_snowflakes, snow_shift, greeting):
       s_box([285, 222, 330, 244]), fill=BEARD, outline=BLACK, width=2
   )
   draw.ellipse(
-      s_box([3
+      s_box([330, 222, 375, 244]), fill=BEARD, outline=BLACK, width=2
+  )
+
+  draw.polygon(s_pts([(275, 180), (330, 95), (390, 180)]), fill=RED)
+  draw.polygon(s_pts([(330, 95), (390, 180), (345, 180)]), fill=DARK_RED)
+  draw.line(
+      s_pts([(275, 180), (330, 95), (390, 180)]), fill=BLACK, width=3
+  )
+
+  draw.polygon(
+      s_pts([(330, 95), (425, 130), (415, 155), (345, 120)]), fill=RED
+  )
+  draw.line(
+      s_pts([(330, 95), (425, 130), (415, 155), (345, 120)]),
+      fill=BLACK,
+      width=3,
+  )
+
+  draw.rounded_rectangle(
+      s_box([268, 165, 392, 192]), radius=s(12), fill=BEARD, outline=BLACK, width=3
+  )
+  draw.ellipse(
+      s_box([408, 125, 444, 161]), fill=BEARD, outline=BLACK, width=3
+  )
+
+  if greeting:
+    font = ImageFont.load_default(size=s(28))
+    bbox = draw.textbbox((0, 0), greeting, font=font)
+    text_w = bbox[2] - bbox[0]
+    draw.text(
+        ((W - text_w) // 2, s(520)), greeting, fill=BLACK, font=font
+    )
+
+  return img_hi.resize((BASE_W, BASE_H), resample=Image.Resampling.LANCZOS)
+
+
+img = build_santa_card(hat_color, show_snowflakes, snow_shift, greeting)
+st.image(img, use_container_width=True)
+
+buf = BytesIO()
+img.save(buf, format="PNG")
+st.download_button(
+    label="Pobierz kartkę (PNG)",
+    data=buf.getvalue(),
+    file_name="sw_mikolaj.png",
+    mime="image/png",
+)
