@@ -1,93 +1,220 @@
 from io import BytesIO
 import streamlit as st
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
-st.set_page_config(page_title="Św. Mikołaj nocą", page_icon="🎅")
-st.title("🎅 Generator Św. Mikołaja nocą")
-st.write("Dostosuj kartkę i pobierz gotowy obrazek.")
+st.set_page_config(
+    page_title="Interaktywna Kartka Świąteczna",
+    page_icon="🎅",
+    layout="centered",
+)
+
+st.title("🎅 Interaktywna Kartka Świąteczna z Mikołajem")
+st.write("Dostosuj swoją kartkę świąteczną za pomocą panelu bocznego!")
 
 with st.sidebar:
-  st.header("Ustawienia kartki")
+  st.header("Ustawienia Kartki")
   hat_color = st.color_picker("Kolor czapki Mikołaja", "#D2232D")
-  greeting = st.text_input("Napis na obrazku", "Wesołych Świąt!")
-  show_snow = st.checkbox("Pokaż śnieg na ziemi", value=True)
+  show_snowflakes = st.checkbox("Płatki śniegu w tle", value=True)
+  snow_shift = st.slider(
+      "Ruch śniegu (przesunięcie)",
+      min_value=0,
+      max_value=200,
+      value=0,
+      step=5,
+      disabled=not show_snowflakes,
+  )
+  greeting = st.text_input("Napis na obrazku", "Wesolych Swiat!")
 
-WIDTH, HEIGHT = 800, 600
-BG_COLOR = (12, 20, 45)
-STAR_COLOR = (255, 250, 210)
-SNOW_COLOR = (225, 235, 250)
-TREE_DARK = (15, 55, 35)
-TREE_LIGHT = (25, 80, 50)
-REINDEER_COLOR = (75, 45, 25)
-REINDEER_DARK = (55, 30, 18)
-SKIN = (255, 215, 185)
-BEARD = (250, 250, 250)
-BLACK = (25, 25, 30)
-GOLD = (245, 195, 40)
-SACK_COLOR = (165, 115, 65)
-GREEN = (35, 150, 75)
-BLUE = (55, 120, 215)
+SCALE = 4
+BASE_W, BASE_H = 800, 600
+W, H = BASE_W * SCALE, BASE_H * SCALE
 
-img = Image.new("RGB", (WIDTH, HEIGHT), BG_COLOR)
-draw = ImageDraw.Draw(img)
 
-# Gwiazdy na niebie
-stars = [
-    (35, 45, 2),
-    (130, 90, 3),
-    (210, 40, 2),
-    (310, 75, 3),
-    (420, 50, 2),
-    (515, 95, 3),
-    (605, 45, 2),
-    (690, 85, 3),
-    (755, 55, 2),
-    (95, 155, 2),
-    (265, 130, 2),
-    (480, 145, 2),
-    (645, 150, 2),
-    (735, 135, 2),
-]
-for x, y, r in stars:
-  draw.ellipse([x - r, y - r, x + r, y + r], fill=STAR_COLOR)
+def s(val):
+  return int(round(val * SCALE))
 
-# Śnieg / ziemia
-if show_snow:
-  draw.rectangle([0, 470, WIDTH, HEIGHT], fill=SNOW_COLOR)
 
-# Choinki i renifer
-draw.polygon([(90, 320), (45, 470), (135, 470)], fill=TREE_DARK)
-draw.polygon([(700, 310), (650, 470), (750, 470)], fill=TREE_LIGHT)
-draw.ellipse([160, 405, 230, 445], fill=REINDEER_COLOR)
-draw.ellipse([215, 385, 250, 420], fill=REINDEER_DARK)
+def s_box(box):
+  return [s(x) for x in box]
 
-# Worek i prezenty
-draw.ellipse([505, 355, 615, 475], fill=SACK_COLOR, outline=BLACK, width=2)
-draw.rectangle([585, 420, 625, 460], fill=GREEN, outline=BLACK, width=2)
-draw.rectangle([620, 430, 655, 465], fill=BLUE, outline=BLACK, width=2)
 
-# Św. Mikołaj
-draw.rectangle([380, 315, 495, 455], fill=hat_color, outline=BLACK, width=2)
-draw.rectangle([380, 395, 495, 415], fill=BLACK)
-draw.rectangle([422, 392, 452, 418], fill=GOLD, outline=BLACK, width=2)
-draw.ellipse([392, 225, 482, 315], fill=SKIN, outline=BLACK, width=2)
-draw.ellipse([397, 265, 477, 330], fill=BEARD, outline=BLACK, width=2)
-draw.ellipse([418, 252, 426, 260], fill=BLACK)
-draw.ellipse([448, 252, 456, 260], fill=BLACK)
-draw.polygon([(392, 235), (437, 165), (482, 235)], fill=hat_color, outline=BLACK)
-draw.ellipse([472, 185, 502, 215], fill=BEARD, outline=BLACK, width=2)
+def s_pts(pts):
+  return [(s(x), s(y)) for x, y in pts]
 
-if greeting:
-  text_color = BLACK if show_snow else STAR_COLOR
-  draw.text((330, 510), greeting, fill=text_color)
 
-st.image(img, use_container_width=True)
+def shade(rgb, factor):
+  return tuple(max(0, min(255, int(c * factor))) for c in rgb)
 
-buf = BytesIO()
-img.save(buf, format="PNG")
-st.download_button(
-    label="Pobierz obrazek (PNG)",
-    data=buf.getvalue(),
-    file_name="sw_mikolaj.png",
-    mime="image/png",
-)
+
+def build_santa_card(hat_hex, show_snowflakes, snow_shift, greeting):
+  BG_TOP = (210, 232, 255)
+  BG_BOTTOM = (238, 247, 255)
+  SNOW_COLOR = (255, 255, 255)
+  SNOW_SHADOW = (214, 229, 245)
+  RED = tuple(int(hat_hex.lstrip("#")[i : i + 2], 16) for i in (0, 2, 4))
+  DARK_RED = shade(RED, 0.72)
+  SKIN = (255, 216, 186)
+  CHEEK = (247, 175, 165)
+  NOSE = (232, 138, 122)
+  BEARD = (252, 252, 255)
+  BEARD_SHADOW = (228, 234, 244)
+  BLACK = (28, 28, 34)
+  GOLD = (245, 195, 40)
+  GOLD_DARK = (195, 145, 20)
+  SACK_COLOR = (168, 118, 68)
+  SACK_DARK = (122, 80, 40)
+  GREEN = (36, 152, 78)
+  BLUE = (56, 122, 218)
+
+  img_hi = Image.new("RGB", (W, H), BG_TOP)
+  draw = ImageDraw.Draw(img_hi)
+
+  for y in range(H):
+    t = y / max(1, H - 1)
+    row_color = tuple(
+        int(BG_TOP[c] * (1 - t) + BG_BOTTOM[c] * t) for c in range(3)
+    )
+    draw.line([(0, y), (W, y)], fill=row_color)
+
+  draw.rectangle(s_box([0, 460, BASE_W, BASE_H]), fill=SNOW_COLOR)
+  draw.ellipse(s_box([-100, 420, 450, 540]), fill=SNOW_COLOR)
+  draw.ellipse(s_box([350, 425, 900, 540]), fill=SNOW_COLOR)
+
+  draw.ellipse(s_box([235, 488, 430, 516]), fill=SNOW_SHADOW)
+  draw.ellipse(s_box([435, 484, 675, 514]), fill=SNOW_SHADOW)
+
+  if show_snowflakes:
+    snowflakes = [
+        (80, 70, 4),
+        (170, 130, 6),
+        (260, 60, 3),
+        (380, 110, 5),
+        (520, 75, 4),
+        (650, 140, 6),
+        (730, 65, 3),
+        (120, 220, 5),
+        (690, 230, 4),
+        (450, 180, 3),
+    ]
+    sky_h = 445
+    for x, y, r in snowflakes:
+      nx = (x + snow_shift * 0.45) % BASE_W
+      ny = (y + snow_shift) % sky_h
+      draw.ellipse(
+          s_box([nx - r, ny - r, nx + r, ny + r]),
+          fill=SNOW_COLOR,
+          outline=SNOW_SHADOW,
+          width=1,
+      )
+
+  draw.rectangle(
+      s_box([505, 235, 555, 285]), fill=GREEN, outline=BLACK, width=2
+  )
+  draw.rectangle(s_box([525, 235, 535, 285]), fill=RED)
+  draw.rectangle(s_box([505, 255, 555, 265]), fill=RED)
+
+  draw.rectangle(
+      s_box([555, 225, 605, 275]), fill=BLUE, outline=BLACK, width=2
+  )
+  draw.rectangle(s_box([575, 225, 585, 275]), fill=GOLD)
+  draw.rectangle(s_box([555, 245, 605, 255]), fill=GOLD)
+
+  sack_pts = s_pts([(475, 290), (635, 290), (665, 495), (445, 495)])
+  draw.polygon(sack_pts, fill=SACK_COLOR, outline=BLACK)
+  draw.polygon(
+      s_pts([(565, 290), (635, 290), (665, 495), (565, 495)]), fill=SACK_DARK
+  )
+  draw.line(
+      s_pts([(475, 290), (635, 290), (665, 495), (445, 495), (475, 290)]),
+      fill=BLACK,
+      width=3,
+  )
+
+  draw.ellipse(s_box([495, 275, 615, 305]), fill=SACK_DARK, outline=BLACK, width=3)
+  draw.rectangle(
+      s_box([535, 282, 575, 298]), fill=RED, outline=BLACK, width=2
+  )
+
+  draw.rectangle(
+      s_box([265, 415, 315, 480]), fill=RED, outline=BLACK, width=3
+  )
+  draw.rectangle(
+      s_box([345, 415, 395, 480]), fill=DARK_RED, outline=BLACK, width=3
+  )
+
+  draw.rounded_rectangle(s_box([250, 470, 320, 505]), radius=s(12), fill=BLACK)
+  draw.rounded_rectangle(s_box([345, 470, 415, 505]), radius=s(12), fill=BLACK)
+  draw.ellipse(s_box([262, 476, 282, 484]), fill=(75, 75, 85))
+  draw.ellipse(s_box([357, 476, 377, 484]), fill=(75, 75, 85))
+
+  draw.rounded_rectangle(
+      s_box([240, 265, 420, 425]), radius=s(45), fill=RED, outline=BLACK, width=3
+  )
+  draw.rounded_rectangle(
+      s_box([345, 265, 420, 425]), radius=s(45), fill=DARK_RED
+  )
+  draw.rounded_rectangle(
+      s_box([240, 265, 420, 425]), radius=s(45), outline=BLACK, width=3
+  )
+
+  draw.rectangle(s_box([322, 265, 338, 425]), fill=BEARD)
+
+  draw.rectangle(s_box([243, 365, 417, 395]), fill=BLACK)
+  draw.rectangle(
+      s_box([305, 360, 355, 400]), fill=GOLD, outline=BLACK, width=3
+  )
+  draw.rectangle(
+      s_box([317, 370, 343, 390]), fill=BLACK, outline=GOLD_DARK, width=1
+  )
+
+  draw.polygon(
+      s_pts([(245, 285), (185, 235), (205, 215), (260, 265)]),
+      fill=RED,
+      outline=BLACK,
+  )
+  draw.line(
+      s_pts([(245, 285), (185, 235), (205, 215), (260, 265), (245, 285)]),
+      fill=BLACK,
+      width=3,
+  )
+  draw.ellipse(
+      s_box([165, 195, 210, 240]), fill=RED, outline=BLACK, width=3
+  )
+
+  draw.polygon(
+      s_pts([(415, 285), (485, 320), (475, 345), (400, 315)]),
+      fill=DARK_RED,
+      outline=BLACK,
+  )
+  draw.line(
+      s_pts([(415, 285), (485, 320), (475, 345), (400, 315), (415, 285)]),
+      fill=BLACK,
+      width=3,
+  )
+  draw.ellipse(
+      s_box([465, 315, 505, 355]), fill=DARK_RED, outline=BLACK, width=3
+  )
+
+  draw.ellipse(
+      s_box([280, 165, 380, 265]), fill=SKIN, outline=BLACK, width=3
+  )
+  draw.ellipse(s_box([292, 210, 312, 224]), fill=CHEEK)
+  draw.ellipse(s_box([348, 210, 368, 224]), fill=CHEEK)
+
+  draw.ellipse(s_box([305, 200, 317, 212]), fill=BLACK)
+  draw.ellipse(s_box([343, 200, 355, 212]), fill=BLACK)
+  draw.ellipse(s_box([307, 202, 311, 206]), fill=SNOW_COLOR)
+  draw.ellipse(s_box([345, 202, 349, 206]), fill=SNOW_COLOR)
+  draw.ellipse(
+      s_box([321, 212, 339, 226]), fill=NOSE, outline=BLACK, width=2
+  )
+
+  draw.ellipse(s_box([270, 219, 390, 309]), fill=BEARD_SHADOW)
+  draw.ellipse(
+      s_box([270, 215, 390, 305]), fill=BEARD, outline=BLACK, width=2
+  )
+  draw.ellipse(
+      s_box([285, 222, 330, 244]), fill=BEARD, outline=BLACK, width=2
+  )
+  draw.ellipse(
+      s_box([3
